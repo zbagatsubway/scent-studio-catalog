@@ -1,0 +1,3 @@
+{
+  "_help": "Keys are the product handle from catalog/newdirections.json (e.g. essential-oils-amyris-wood). Same fields as overrides/fraterworks.json, plus {\"exclude\": true}."
+}

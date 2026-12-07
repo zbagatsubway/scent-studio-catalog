@@ -1,0 +1,44 @@
+name: Update New Directions catalogue
+
+on:
+  schedule:
+    - cron: "43 15 * * 0"   # weekly, Monday ~2:43 am Sydney (summer time)
+  workflow_dispatch: {}      # "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write
+
+# Same group as the daily Fraterworks job, so the two never push at once.
+concurrency:
+  group: update-catalog
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60       # ~700 pages at one every 1.5 s
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the parser
+        run: python3 tests/test_newdirections.py
+
+      - name: Build New Directions catalogue
+        run: python3 scripts/build_catalog.py --supplier newdirections
+
+      - name: Commit if anything changed
+        run: |
+          if git diff --quiet -- catalog; then
+            echo "No catalogue changes."
+            exit 0
+          fi
+          git config user.name  "catalog-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add catalog
+          git commit -m "Update New Directions catalogue $(date -u +%Y-%m-%d)"
+          git pull --rebase
+          git push

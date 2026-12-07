@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Build the Scent Studio supplier catalogue.
 
-Reads a supplier's public Shopify product list, keeps the perfumery
+Fraterworks: reads the public Shopify product list. New Directions: walks the
+ePages category pages (see newdirections.py). Either way it keeps the perfumery
 materials, makes a first guess at note type / longevity / strength /
 scent profiles, applies hand-written overrides, and writes:
 
@@ -55,6 +56,13 @@ SUPPLIERS = {
         "website": "https://fraterworks.com",
         # Appended to product links by the app; fill in once a referral deal exists.
         "referralQuery": "",
+    },
+    "newdirections": {
+        "name": "New Directions",
+        "country": "Australia",
+        "website": "https://www.newdirections.com.au",
+        "referralQuery": "",
+        "currency": "AUD",          # prices include GST
     },
 }
 
@@ -387,6 +395,106 @@ def normalise(prod: dict, supplier_id: str, base_url: str, currency: str, overri
     return item
 
 
+# ── New Directions ─────────────────────────────────────────────────────────
+
+ND_NOTE = [("top", ["top"]), ("base", ["base"]), ("middle", ["middle", "heart"])]
+ND_STRENGTH = [("Very strong", ["very strong", "very high", "intense"]), ("Strong", ["strong", "high"]),
+               ("Medium", ["medium", "moderate"]), ("Soft", ["mild", "light", "low", "soft", "subtle", "delicate"])]
+
+
+def nd_note(value: str) -> str | None:
+    """"Base" / "Middle to Base" / "Top – Heart" → the first named note."""
+    v = value.lower()
+    hits = [(v.find(w), note) for note, words in ND_NOTE for w in words if w in v]
+    return min(hits)[1] if hits else None
+
+
+def nd_strength(value: str) -> str | None:
+    v = value.lower()
+    for label, words in ND_STRENGTH:
+        if any(w in v for w in words):
+            return label
+    return None
+
+
+def normalise_newdirections(g: dict, overrides: dict):
+    """One grouped New Directions oil → a catalogue product (same shape as Fraterworks)."""
+    supplier_id = "newdirections"
+    path = g["path"]
+    handle = re.sub(r"[^A-Za-z0-9]+", "-", path.removeprefix("12/")).strip("-").lower()
+    ov = overrides.get(handle, {})
+    if ov.get("exclude"):
+        return None
+
+    details = g.get("details") or {}
+    fields = details.get("fields") or {}
+    name = re.sub(r"\s*-\s*SALE!?\s*$", "", g["name"], flags=re.I).strip()
+    desc = details.get("description") or ""
+    odour = fields.get("odour") or fields.get("odor") or fields.get("aroma") or ""
+    category = g.get("category", "")
+    parts = [(name.lower(), 3), ((odour + " " + category).lower(), 3), (desc.lower(), 1)]
+
+    estimated = []
+    note = nd_note(fields.get("note for blends", "") or fields.get("note", ""))
+    if note is None:
+        note = guess_note_type(parts) or "middle"
+        estimated.append("noteType")
+    strength = nd_strength(fields.get("strength of aroma", "") or fields.get("strength", ""))
+    if strength is None:
+        strength = guess_strength(desc)
+        estimated.append("strength")
+    longevity = guess_longevity(desc, note)
+    estimated.append("longevity")
+    profiles = guess_profiles(parts)
+    estimated.append("profiles")
+
+    dilution = parse_dilution(name)
+    variants = [{k: v[k] for k in ("id", "size", "grams", "price", "available")} for v in g["variants"]]
+    if details.get("outOfStock") and variants and not g.get("stockKnown"):
+        variants[0]["available"] = False
+    cas = CAS_RE.search(desc)
+    tags = [t for t in [category, fields.get("botanical name", ""), fields.get("extraction method", ""),
+                        fields.get("country of origin", "")] if t]
+    description = desc[:DESCRIPTION_MAX_CHARS] if INCLUDE_DESCRIPTIONS else ""
+    if INCLUDE_DESCRIPTIONS and details.get("sds"):
+        description = (description + "\n\nSafety Data Sheet: " + details["sds"]).strip()
+
+    item = {
+        "id": f"{supplier_id}:{handle}",
+        "handle": handle,
+        "supplier": supplier_id,
+        "name": name,
+        "vendor": "New Directions",
+        "url": f"{BASE_ND}?ObjectPath=/Shops/newdirections/Categories/{path}",
+        "currency": SUPPLIERS[supplier_id]["currency"],
+        "kind": g.get("kind", "natural"),
+        "form": guess_form(name + " " + fields.get("extraction method", ""), [category], dilution),
+        "cas": cas.group(1) if cas else "",
+        "dilution": dilution,
+        "noteType": note,
+        "longevity": longevity,
+        "strength": strength,
+        "profiles": profiles,
+        "estimated": estimated,
+        "description": description,
+        "tags": tags,
+        "image": details.get("image") or g.get("image", ""),
+        "variants": variants,
+        "minPrice": min(v["price"] for v in variants),
+        "available": any(v["available"] for v in variants),
+        "productUpdatedAt": "",
+    }
+    for key in ("noteType", "longevity", "strength", "profiles", "kind", "form", "cas", "name", "dilution"):
+        if key in ov:
+            item[key] = ov[key]
+            if key in item["estimated"]:
+                item["estimated"].remove(key)
+    return item
+
+
+BASE_ND = "https://www.newdirections.com.au/epages/newdirections.sf/en_AU/"
+
+
 # ── Fetching ───────────────────────────────────────────────────────────────
 
 def fetch_products(base_url: str) -> list[dict]:
@@ -458,7 +566,10 @@ def build_supplier(supplier_id: str, raw_products: list[dict], currency: str) ->
     overrides = {k: v for k, v in overrides.items() if not k.startswith("_")}
     items = []
     for prod in raw_products:
-        item = normalise(prod, supplier_id, info["website"], currency, overrides)
+        if supplier_id == "newdirections":
+            item = normalise_newdirections(prod, overrides)
+        else:
+            item = normalise(prod, supplier_id, info["website"], currency, overrides)
         if item:
             items.append(item)
     items.sort(key=lambda i: i["name"].lower())
@@ -472,13 +583,37 @@ def main() -> int:
     ap.add_argument("--currency", help="supplier currency when using --from-file (default USD)")
     ap.add_argument("--skip-rates", action="store_true")
     ap.add_argument("--force", action="store_true", help="publish even if the product count dropped a lot")
+    ap.add_argument("--limit", type=int, help="New Directions: stop after this many oils (for a quick test; "
+                                                 "writes catalog/newdirections-test.json instead)")
+    ap.add_argument("--save-raw", help="New Directions: also save the crawled data to this file")
     args = ap.parse_args()
 
     sid = args.supplier
     info = SUPPLIERS[sid]
     print(f"Building {info['name']} catalogue…", file=sys.stderr)
 
-    if args.from_file:
+    if sid == "newdirections":
+        # Rates stay keyed on the Fraterworks currency (USD); that table also
+        # converts AUD, so this run never touches rates.json.
+        args.skip_rates = True
+        currency = info["currency"]
+        if args.from_file:
+            raw_products = json.loads(Path(args.from_file).read_text(encoding="utf-8"))
+        else:
+            import newdirections
+            fetcher = newdirections.Fetcher()
+            raw_products = newdirections.crawl(fetcher, limit=args.limit)
+            print(f"  {fetcher.count} pages fetched", file=sys.stderr)
+            if args.save_raw:
+                write_json(Path(args.save_raw), raw_products)
+        if args.limit:
+            data = build_supplier(sid, raw_products, currency)
+            out = OUT_DIR / "newdirections-test.json"
+            write_json(out, data)
+            print(f"  test run: wrote {out.relative_to(ROOT)} ({len(data['products'])} products); "
+                  f"manifest untouched", file=sys.stderr)
+            return 0
+    elif args.from_file:
         raw = json.loads(Path(args.from_file).read_text(encoding="utf-8"))
         raw_products = raw.get("products", raw) if isinstance(raw, dict) else raw
         currency = (args.currency or "USD").upper()

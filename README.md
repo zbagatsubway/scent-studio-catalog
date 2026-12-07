@@ -12,6 +12,28 @@ A GitHub Action runs `scripts/build_catalog.py` every day. It reads the supplier
 
 The app reads these from `https://raw.githubusercontent.com/zbagatsubway/scent-studio-catalog/main/catalog/`.
 
+## Suppliers
+
+| Supplier | Source | Refresh | Currency |
+|---|---|---|---|
+| Fraterworks | Shopify `products.json` | Daily (`update-catalog.yml`) | USD |
+| New Directions | ePages category and product pages (`scripts/newdirections.py`) | Weekly (`update-catalog-newdirections.yml`) | AUD, GST included |
+
+New Directions notes:
+
+- Crawled categories are listed in `CATEGORIES` at the top of `scripts/newdirections.py`: essential oils (including certified organic), absolutes, CO2 extracts, oleoresins and resins, precious oil dilutions, fragrant oils, essential oil blends, organic oil blends, and carrier/vegetable oils. Massage blends, Ayurvedic oils, microencapsulated oils and infused oils are left out.
+- Each size is its own product on their site. The sizes are grouped into one catalogue product.
+- Sizes sold in mL or L have no `grams`. The app asks how many grams the bottle holds when you add one.
+- Note type and strength come from the product page ("Note for Blends", "Strength of Aroma") where it gives them. Only missing values are guessed and marked as estimated.
+- `rates.json` stays on the Fraterworks run (base USD). That table converts AUD too.
+
+Quick test on your Mac (about 20 oils, writes `catalog/newdirections-test.json` and leaves the manifest alone):
+
+```sh
+python3 scripts/build_catalog.py --supplier newdirections --limit 20
+python3 tests/test_newdirections.py      # offline parser check
+```
+
 ## Fixing a guess
 
 Edit `overrides/fraterworks.json`. Keys are the product's URL handle (the part after `/products/`):
@@ -43,3 +65,7 @@ python3 scripts/build_catalog.py --from-file tests/sample_products.json --skip-r
 - If the product count drops by more than 20%, the run fails and the old file stays. Use `--force` if the drop is real.
 - If the exchange-rate fetch fails, the previous `rates.json` is kept.
 - Supplier descriptions are included by default. **Get the supplier's permission before this repo is public or the app ships.** Set `INCLUDE_DESCRIPTIONS=0` in the workflow to leave them out.
+
+## Before the App Store release
+
+Anything a supplier might want removed (their written descriptions, product photos, anything else copied from their site) is **not included in the App Store version** until that supplier (Fraterworks, New Directions) gives permission. Until then it is only in Liam's own personal build. Names, sizes, prices and links back to the supplier's page can stay in the public version.
