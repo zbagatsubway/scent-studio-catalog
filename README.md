@@ -17,7 +17,7 @@ The app reads these from `https://raw.githubusercontent.com/zbagatsubway/scent-s
 | Supplier | Source | Refresh | Currency |
 |---|---|---|---|
 | Fraterworks | Shopify `products.json` | Daily (`update-catalog.yml`) | USD |
-| New Directions | ePages category and product pages (`scripts/newdirections.py`) | Weekly (`update-catalog-newdirections.yml`) | AUD, GST included |
+| New Directions | **Paused.** Their site blocks automated requests (HTTP 403). Waiting on their permission and a product/price file. `scripts/newdirections.py` is kept but not run. | Not scheduled | AUD, GST included |
 
 New Directions notes:
 
