@@ -3,21 +3,21 @@
  "suppliers": [
   {
    "id": "fraterworks",
-   "updatedAt": "2026-12-09T02:36:53Z",
+   "updatedAt": "2026-12-10T06:52:58Z",
    "name": "Fraterworks",
    "country": "New Zealand",
    "website": "https://fraterworks.com",
    "referralQuery": "",
    "file": "fraterworks.json",
    "currency": "USD",
-   "count": 1389,
-   "version": "d53187aa9429fd0a"
+   "count": 1393,
+   "version": "c1bb90d68d768cb8"
   }
  ],
  "rates": {
   "file": "rates.json",
   "base": "USD",
-  "date": "2026-12-08",
-  "version": "a2a43284c8ae3528"
+  "date": "2026-12-09",
+  "version": "a8f5857016e4afcb"
  }
 }
