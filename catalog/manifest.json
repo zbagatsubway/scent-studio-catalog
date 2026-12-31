@@ -3,7 +3,7 @@
  "suppliers": [
   {
    "id": "fraterworks",
-   "updatedAt": "2026-12-30T23:44:17Z",
+   "updatedAt": "2026-12-31T22:39:33Z",
    "name": "Fraterworks",
    "country": "New Zealand",
    "website": "https://fraterworks.com",
@@ -11,7 +11,7 @@
    "file": "fraterworks.json",
    "currency": "USD",
    "count": 1393,
-   "version": "fc166333a2316313"
+   "version": "22bec9868c3cfac8"
   }
  ],
  "rates": {
